@@ -39,10 +39,10 @@ public final class SurplusAlertEngine: @unchecked Sendable {
 
         if preferences.enableSurplusAlerts {
             for snap in healthy {
-                for window in snap.spendingWindows(at: now) {
+                for window in snap.spendingWindows(at: now) where window.isWeekly {
                     guard let reset = window.resetsAt, reset > now else { continue }
                     guard window.remainingPercent >= preferences.surplusThresholdPercent else { continue }
-                    let leadSeconds = effectiveLeadSeconds(for: window, defaultHours: preferences.surplusLeadHours)
+                    let leadSeconds = preferences.surplusLeadHours * 3_600
                     if let remainingTime = window.timeUntilReset(from: now),
                        remainingTime > 0,
                        remainingTime <= leadSeconds {
@@ -79,21 +79,21 @@ public final class SurplusAlertEngine: @unchecked Sendable {
 
         if preferences.enableImbalanceAlerts, healthy.count >= 2 {
             let ranked = healthy.compactMap { snap -> (ProviderSnapshot, QuotaWindow)? in
-                guard let w = snap.effectiveSpendingLimit(at: now) else { return nil }
+                guard let w = snap.effectiveSpendingLimit(at: now, weeklyOnly: true) else { return nil }
                 return (snap, w)
             }
             if let lowest = ranked.min(by: { $0.1.remainingPercent < $1.1.remainingPercent }),
                let highest = ranked.max(by: { $0.1.remainingPercent < $1.1.remainingPercent }),
                lowest.0.provider != highest.0.provider,
                lowest.1.remainingPercent <= 25,
-               highest.1.remainingPercent > 0,
+               highest.0.spendingWindows(at: now).contains(where: { $0.id == highest.1.id }),
                highest.1.remainingPercent >= preferences.surplusThresholdPercent {
                 candidates.append(SurplusAlert(
                     id: "shift-\(lowest.0.provider.rawValue)-to-\(highest.0.provider.rawValue)",
                     provider: highest.0.provider,
                     kind: .crossProviderShift,
                     title: "Shift tasks to \(highest.0.provider.displayName) (\(Int(highest.1.remainingPercent.rounded()))% left)",
-                    body: "\(lowest.0.provider.displayName) is down to \(Int(lowest.1.remainingPercent.rounded()))%, while \(highest.0.provider.displayName) still has \(Int(highest.1.remainingPercent.rounded()))% available.",
+                    body: "\(lowest.0.provider.displayName) has \(Int(lowest.1.remainingPercent.rounded()))% weekly quota left, while \(highest.0.provider.displayName) has \(Int(highest.1.remainingPercent.rounded()))% left.",
                     remainingPercent: highest.1.remainingPercent,
                     windowLabel: highest.1.label,
                     priority: 90
@@ -103,7 +103,7 @@ public final class SurplusAlertEngine: @unchecked Sendable {
 
         if preferences.enableLowQuotaAlerts {
             for snap in healthy {
-                if let w = snap.currentQuotaWindows(at: now).min(by: { $0.remainingPercent < $1.remainingPercent }), w.remainingPercent <= preferences.lowQuotaThresholdPercent {
+                if let w = snap.currentQuotaWindows(at: now).filter(\.isWeekly).min(by: { $0.remainingPercent < $1.remainingPercent }), w.remainingPercent <= preferences.lowQuotaThresholdPercent {
                     candidates.append(SurplusAlert(
                         id: "low-\(snap.provider.rawValue)-\(w.id)",
                         provider: snap.provider,
@@ -168,13 +168,6 @@ public final class SurplusAlertEngine: @unchecked Sendable {
         return (best.0, "\(best.0.displayName) has \(pct)% remaining capacity.")
     }
 
-    private func effectiveLeadSeconds(for window: QuotaWindow, defaultHours: Double) -> TimeInterval {
-        if let duration = window.windowDurationSeconds, duration <= 6 * 3_600 {
-            // For 5h rolling sessions, alert within the last 2 hours (or 40% of window)
-            return min(defaultHours * 3_600, max(1_800, duration * 0.4))
-        }
-        return defaultHours * 3_600
-    }
 }
 
 extension ProviderSnapshot {
@@ -192,9 +185,12 @@ extension ProviderSnapshot {
         return currentQuotaWindows(at: now).filter { eligibleIDs.contains($0.id) }
     }
 
-    func effectiveSpendingLimit(at now: Date) -> QuotaWindow? {
+    func effectiveSpendingLimit(at now: Date, weeklyOnly: Bool = false) -> QuotaWindow? {
         spendingPaths(at: now)
-            .compactMap { $0.min { $0.remainingPercent < $1.remainingPercent } }
+            .compactMap { path in
+                let windows = weeklyOnly ? path.filter(\.isWeekly) : path
+                return windows.min { $0.remainingPercent < $1.remainingPercent }
+            }
             .max { $0.remainingPercent < $1.remainingPercent }
     }
 

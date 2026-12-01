@@ -11,7 +11,7 @@ A macOS menu bar app for tracking **Claude**, **Codex**, and **Gemini Antigravit
   - **Gemini Antigravity**: Prefers the [CLI status-line quota feed](https://antigravity.google/docs/cli/statusline/). Falls back to the Cloud Code Assist quota request.
 - **Freshness**. Each provider shows when its quota was last read. The last successful readings are saved locally and restored on launch or after a failed refresh. Cached values are marked until the quota window resets.
 - **Weekly forecast**. After at least a day of live readings in the same cycle, the footer can estimate how much weekly quota will go unused at reset. Reading history stays on your Mac.
-- **Surplus alerts**. TokenPulse can notify you when unused quota is approaching a reset or another provider is running low.
+- **Surplus alerts**. TokenPulse bases notifications on weekly quota. It can notify you when unused quota is approaching a reset or a provider is running low.
 - **Demo Mode**: Toggle sample data in Settings to preview alerts and UI at any time.
 
 ## Install

@@ -18,10 +18,20 @@ struct SurplusAlertEligibilityTests {
         ])
 
         let alerts = evaluate([blocked, alternative])
-        #expect(alerts.contains { $0.provider == provider && $0.kind == .lowQuota })
+        #expect(!alerts.contains { $0.kind == .lowQuota })
         #expect(!alerts.contains { $0.provider == provider && $0.isSpendingOpportunity })
-        #expect(alerts.contains { $0.provider == alternative.provider && $0.kind == .crossProviderShift })
+        #expect(!alerts.contains { $0.kind == .crossProviderShift })
         #expect(engine.bestProviderToUseNow(from: [blocked, alternative], now: now)?.provider == alternative.provider)
+    }
+
+    @Test
+    func shortSessionCannotTriggerSurplusWithHealthyWeeklyQuota() {
+        let claude = snapshot(.claude, windows: [
+            window("claude-5h", remaining: 85, resetInHours: 1, durationInHours: 5),
+            window("claude-7d", remaining: 83, resetInHours: 157, durationInHours: 168)
+        ])
+
+        #expect(evaluate([claude]).isEmpty)
     }
 
     @Test(arguments: AIProviderKind.allCases)
@@ -31,7 +41,9 @@ struct SurplusAlertEligibilityTests {
         let weekly = window(ids.weekly, remaining: 0, resetInHours: 48, durationInHours: 168)
         let blocked = snapshot(provider, windows: [short, weekly])
 
-        #expect(!evaluate([blocked]).contains { $0.isSpendingOpportunity })
+        let alerts = evaluate([blocked])
+        #expect(!alerts.contains { $0.isSpendingOpportunity })
+        #expect(alerts.contains { $0.kind == .lowQuota && $0.windowLabel == weekly.label })
         #expect(engine.bestProviderToUseNow(from: [blocked], now: now) == nil)
     }
 

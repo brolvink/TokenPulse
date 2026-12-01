@@ -152,11 +152,11 @@ struct TokenPulseTests {
             planName: "Plus",
             windows: [
                 QuotaWindow(
-                    id: "codex-5h",
-                    label: "5h Session",
+                    id: "codex-7d",
+                    label: "7d Weekly",
                     usedPercent: 85,
-                    resetsAt: now.addingTimeInterval(3 * 3_600),
-                    windowDurationSeconds: 5 * 3_600,
+                    resetsAt: now.addingTimeInterval(48 * 3_600),
+                    windowDurationSeconds: 7 * 86_400,
                     isPrimary: true
                 )
             ],

@@ -85,6 +85,10 @@ public struct QuotaWindow: Identifiable, Codable, Equatable, Sendable {
         self.isEstimated = isEstimated
     }
 
+    var isWeekly: Bool {
+        windowDurationSeconds == 7 * 86_400
+    }
+
     public var remainingPercent: Double {
         max(0, min(100, 100.0 - usedPercent))
     }
@@ -192,7 +196,7 @@ public struct ProviderSnapshot: Identifiable, Codable, Equatable, Sendable {
     }
 
     public var weeklyWindow: QuotaWindow? {
-        let weekly = windows.filter { $0.windowDurationSeconds == 7 * 86_400 }
+        let weekly = windows.filter(\.isWeekly)
         return weekly.first { $0.id == "claude-7d" } ?? weekly.min { $0.remainingPercent < $1.remainingPercent }
     }
 
